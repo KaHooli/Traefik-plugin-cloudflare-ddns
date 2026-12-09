@@ -54,8 +54,20 @@ type target struct {
 	Conflict string
 }
 
+// excludedHosts returns the discovered hosts that match exclude, so the
+// summary can show why they are not published.
+func excludedHosts(hosts []discoveredHost, s *settings) []discoveredHost {
+	var out []discoveredHost
+	for _, h := range hosts {
+		if matchesAny(s.exclude, h.Host) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
 // resolveTargets assigns a mode to each host from the entrypoints its routers
-// use. Excluded hosts are dropped entirely.
+// use. Excluded hosts are dropped entirely; see excludedHosts.
 func resolveTargets(hosts []discoveredHost, s *settings) []target {
 	var out []target
 	for _, h := range hosts {
