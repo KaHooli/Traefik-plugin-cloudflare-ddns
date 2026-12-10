@@ -59,7 +59,7 @@ jobs:
   catalog-smoke:
     runs-on: ubuntu-latest
     env:
-      TRAEFIK_VERSION: v3.8.0
+      TRAEFIK_VERSION: v3.8.2
     steps:
       - uses: actions/checkout@v4
       - name: Download Traefik
