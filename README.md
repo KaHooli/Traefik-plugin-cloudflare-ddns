@@ -116,7 +116,7 @@ e.g. with a wildcard rule. The plugin warns if it detects a locally-managed tunn
      plugins:
        cfsync:
          moduleName: github.com/KaHooli/Traefik-plugin-cloudflare-ddns
-         version: v0.1.0   # once published; until then use localPlugins (below)
+         version: v0.2.2   # once published; until then use localPlugins (below)
 
    providers:
      plugin:
