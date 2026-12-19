@@ -40,7 +40,8 @@ be enabled (see [Setup](#setup)).
    token can see. So `app.example.com` and `app.example.net` each land in their own
    zone of the same account. Restrict this with `cloudflare.zones`.
 4. **Safety:**
-   - Hosts matching `exclude` are never touched.
+   - Hosts matching `exclude` are never touched. They are still listed in the discovery
+     log as `excluded <host> <- <routers>`, so you can see when an exclude hides a host.
    - Records are only changed or deleted if they carry this instance's marker comment
      (`managed-by=cfsync instance=<instanceId>`). An existing record pointing somewhere
      else is left alone and logged, with a hint when it can be taken over:
@@ -151,6 +152,7 @@ discovered 5 host(s) from 6 router(s)
   ddns   files.example.com <- file-app@file
   ddns   legacy.example.com <- legacy@file
   tunnel tun.example.com <- tunnelled@file
+  excluded mail.example.com <- mail@docker
 public IPv4 is 203.0.113.10
 create A files.example.com -> 203.0.113.10 (proxied=true) [zone example.com]
 skip legacy.example.com: foreign A record exists (-> 192.0.2.50); set adopt: true to take it over
