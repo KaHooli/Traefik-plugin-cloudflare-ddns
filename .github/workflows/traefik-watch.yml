@@ -1,0 +1,102 @@
+name: Traefik release watch
+
+# Once a day, look for a Traefik release newer than the one CI tests. For a new
+# release, load the plugin in it, run the Yaegi tests with its Yaegi version and
+# compare the Traefik source the plugin depends on, then open an issue with the
+# result (assigned to the repository owner, so GitHub sends a notification).
+on:
+  schedule:
+    - cron: "17 21 * * *" # 07:17 in Brisbane
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Traefik tag to check, such as v3.8.3 (empty checks the newest release)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: traefik-watch
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GOPATH: ${{ github.workspace }}/go
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}/go/src/github.com/KaHooli/Traefik-plugin-cloudflare-ddns
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: go/src/github.com/KaHooli/Traefik-plugin-cloudflare-ddns
+
+      - name: Look for a new Traefik release
+        id: detect
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          python3 .github/scripts/traefik_watch.py detect "$REQUESTED" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Compare Traefik source
+        id: diff
+        if: steps.detect.outputs.new != ''
+        continue-on-error: true
+        env:
+          NEW: ${{ steps.detect.outputs.new }}
+          TESTED: ${{ steps.detect.outputs.tested }}
+        run: |
+          python3 .github/scripts/traefik_watch.py diff "$TESTED" "$NEW" "$RUNNER_TEMP/diff.md" | tee -a "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        if: steps.detect.outputs.new != ''
+        with:
+          go-version: stable
+          cache: false
+
+      - name: yaegi test with the release's Yaegi
+        id: yaegi
+        if: steps.detect.outputs.new != '' && steps.diff.outcome == 'success'
+        continue-on-error: true
+        env:
+          YAEGI_VERSION: ${{ steps.diff.outputs.yaegi }}
+        run: |
+          set -o pipefail
+          GO111MODULE=on go install "github.com/traefik/yaegi/cmd/yaegi@${YAEGI_VERSION}"
+          GO111MODULE=off "$GOPATH/bin/yaegi" test -v . 2>&1 | tee "$RUNNER_TEMP/yaegi.log"
+
+      - name: Catalog smoke test on the release
+        id: smoke
+        if: steps.detect.outputs.new != ''
+        continue-on-error: true
+        env:
+          TRAEFIK_VERSION: ${{ steps.detect.outputs.new }}
+        run: |
+          set -o pipefail
+          {
+            curl -fsSL -o "$RUNNER_TEMP/traefik.tgz" "https://github.com/traefik/traefik/releases/download/${TRAEFIK_VERSION}/traefik_${TRAEFIK_VERSION}_linux_amd64.tar.gz"
+            mkdir -p "$RUNNER_TEMP/traefik" && tar -xzf "$RUNNER_TEMP/traefik.tgz" -C "$RUNNER_TEMP/traefik" traefik
+            python3 -m pip install --quiet pyyaml
+            python3 .github/scripts/catalog_smoke.py "$RUNNER_TEMP/traefik/traefik"
+          } 2>&1 | tee "$RUNNER_TEMP/smoke.log"
+
+      - name: Open an issue with the result
+        if: always() && steps.detect.outputs.new != ''
+        env:
+          NEW: ${{ steps.detect.outputs.new }}
+          TESTED: ${{ steps.detect.outputs.tested }}
+          DIFF_OUTCOME: ${{ steps.diff.outcome }}
+          DIFF_MD: ${{ runner.temp }}/diff.md
+          WATCHED_CHANGED: ${{ steps.diff.outputs.watched_changed }}
+          YAEGI: ${{ steps.diff.outputs.yaegi }}
+          YAEGI_CHANGED: ${{ steps.diff.outputs.yaegi_changed }}
+          RUNTIME_CHANGED: ${{ steps.diff.outputs.runtime_changed }}
+          YAEGI_OUTCOME: ${{ steps.yaegi.outcome }}
+          YAEGI_LOG: ${{ runner.temp }}/yaegi.log
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          SMOKE_LOG: ${{ runner.temp }}/smoke.log
+        run: python3 .github/scripts/traefik_watch.py report

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A daily workflow (`traefik-watch.yml`) checks for Traefik releases newer than the one CI
+  tests. For each one it runs the catalog smoke test on the new release, runs `yaegi test`
+  with the release's Yaegi version and compares the Traefik source the plugin depends on,
+  then opens an issue assigned to the repository owner with the result.
+
 ### Changed
 
 - CI and the release workflow now test against Traefik v3.8.0 and Yaegi v0.16.3 (was
