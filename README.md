@@ -7,6 +7,9 @@ pointing at your public IP (DDNS), or through a Cloudflare Tunnel, depending on 
 entrypoint its router uses. Records and tunnel routes it created are removed once they
 are no longer needed.
 
+Listed in the Traefik Plugin Catalog:
+[Cloudflare DNS & Tunnel Sync](https://plugins.traefik.io/plugins/6abf65481c6f05d528c5996d/cloudflare-dns-and-tunnel-sync).
+
 > **Status:** feature-complete for v0.1.0 (DDNS with optional IPv6, Cloudflare Tunnel,
 > pruning). See [CHANGELOG.md](CHANGELOG.md), [PLAN.md](PLAN.md) for the design, and
 > [docs/releasing.md](docs/releasing.md) for publishing to the plugin catalog.
