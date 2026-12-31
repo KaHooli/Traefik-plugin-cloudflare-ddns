@@ -144,7 +144,8 @@ func (p *Provider) tick(ctx context.Context) error {
 	targets := resolveTargets(hosts, p.settings)
 	settled := p.trackSettling(hosts)
 
-	if summary := formatSummary(len(routers), targets, skipped); summary != p.lastSummary {
+	excluded := excludedHosts(hosts, p.settings)
+	if summary := formatSummary(len(routers), targets, excluded, skipped); summary != p.lastSummary {
 		p.lastSummary = summary
 		p.logger.Print(summary)
 	}
@@ -415,7 +416,7 @@ func stateKey(ip string, targets []target) string {
 	return b.String()
 }
 
-func formatSummary(routerCount int, targets []target, skipped []string) string {
+func formatSummary(routerCount int, targets []target, excluded []discoveredHost, skipped []string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "discovered %d host(s) from %d router(s)", len(targets), routerCount)
 	for _, t := range targets {
@@ -427,6 +428,9 @@ func formatSummary(routerCount int, targets []target, skipped []string) string {
 		if t.DNSOnly {
 			b.WriteString(" [dns-only]")
 		}
+	}
+	for _, h := range excluded {
+		fmt.Fprintf(&b, "\n  excluded %s <- %s", h.Host, strings.Join(h.Routers, ", "))
 	}
 	if len(skipped) > 0 {
 		fmt.Fprintf(&b, "\n  skipped non-literal matchers in: %s", strings.Join(skipped, ", "))

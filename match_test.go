@@ -67,3 +67,34 @@ func TestResolveTargets(t *testing.T) {
 		}
 	}
 }
+
+// Excluded hosts are left out of the targets but listed in the summary, so an
+// exclude that hides a host is visible in the log.
+func TestExcludedHostsInSummary(t *testing.T) {
+	c := testConfig()
+	c.Exclude = []string{"example.com", "*.legacy.example.com"}
+	s := mustSettings(t, c)
+
+	hosts := []discoveredHost{
+		{Host: "app.example.com", Routers: []string{"app@docker"}},
+		{Host: "example.com", Routers: []string{"home@docker", "https-home@docker"}},
+		{Host: "x.legacy.example.com", Routers: []string{"old@file"}},
+	}
+	excluded := excludedHosts(hosts, s)
+	var names []string
+	for _, h := range excluded {
+		names = append(names, h.Host)
+	}
+	if want := []string{"example.com", "x.legacy.example.com"}; !reflect.DeepEqual(names, want) {
+		t.Fatalf("excludedHosts = %v, want %v", names, want)
+	}
+
+	got := formatSummary(4, resolveTargets(hosts, s), excluded, nil)
+	want := "discovered 1 host(s) from 4 router(s)" +
+		"\n  ddns   app.example.com <- app@docker" +
+		"\n  excluded example.com <- home@docker, https-home@docker" +
+		"\n  excluded x.legacy.example.com <- old@file"
+	if got != want {
+		t.Errorf("summary:\n%s\nwant:\n%s", got, want)
+	}
+}

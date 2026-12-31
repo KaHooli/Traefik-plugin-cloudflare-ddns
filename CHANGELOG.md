@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The discovery log now lists hosts dropped by `exclude`, as
+  `excluded <host> <- <routers>`. Before, an excluded host simply did not appear, so a
+  pattern that matched more than intended (such as the bare zone apex) was hard to spot.
+
 ### Changed
 
 - CI and the release workflow now test against Traefik v3.8.0 and Yaegi v0.16.3 (was
