@@ -172,7 +172,7 @@ func (p *Provider) tick(ctx context.Context) error {
 	now := p.now()
 	// Including the settled flag reconciles once more when the list settles,
 	// so hosts that went missing start their grace period then.
-	state := stateKey(p.ip+"/"+p.ip6, targets) + fmt.Sprintf("|settled=%t", settled)
+	state := stateKey(p.ip+"/"+p.ip6, targets, p.settings) + fmt.Sprintf("|settled=%t", settled)
 	due := state != p.lastState || !p.lastOK ||
 		now.Sub(p.lastReconcile) >= p.settings.verifyInterval ||
 		(settled && p.pruneDue(now))
@@ -329,6 +329,9 @@ func (p *Provider) reconcile(ctx context.Context, targets []target, discovered i
 
 	planned := plan(in, p.settings)
 	actions := planned.Actions
+	for _, n := range planned.Notes {
+		p.logf("note: %s", n)
+	}
 
 	ingressOK := true
 	if planned.Ingress != nil {
@@ -403,13 +406,18 @@ func (p *Provider) logf(format string, args ...any) {
 	p.logger.Printf(format, args...)
 }
 
-func stateKey(ip string, targets []target) string {
+// stateKey identifies everything that decides what gets published, including
+// the comments, so that a change to any of it triggers a reconcile.
+func stateKey(ip string, targets []target, s *settings) string {
 	var b strings.Builder
 	b.WriteString(ip)
 	for _, t := range targets {
 		b.WriteString("|" + t.Host + "=" + t.Mode + ">" + t.Service + t.Conflict)
 		if t.DNSOnly {
 			b.WriteString("(dns-only)")
+		}
+		if t.Mode == modeDDNS || t.Mode == modeTunnel {
+			b.WriteString("#" + s.comment.render(commentValues(t, s.instanceID)))
 		}
 	}
 	return b.String()

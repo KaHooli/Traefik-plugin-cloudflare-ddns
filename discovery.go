@@ -18,6 +18,7 @@ type router struct {
 	Name        string     `json:"name"`
 	Rule        string     `json:"rule"`
 	Provider    string     `json:"provider"`
+	Service     string     `json:"service"`
 	Status      string     `json:"status"`
 	EntryPoints []string   `json:"entryPoints"`
 	TLS         *routerTLS `json:"tls"`
@@ -40,6 +41,10 @@ type discoveredHost struct {
 	Host        string
 	Routers     []string
 	EntryPoints []string
+	// Services and Providers are the sorted, unique service names (without
+	// @provider) and providers of those routers.
+	Services  []string
+	Providers []string
 	// TCP is set when a TCP router uses the host; it is then published
 	// without the Cloudflare proxy, which only handles HTTP.
 	TCP bool
@@ -140,6 +145,8 @@ func collectHosts(routers []router, s *settings) ([]discoveredHost, []string) {
 	var hosts []discoveredHost
 	var skippedRouters []string
 	byHost := make(map[string][]string)
+	services := make(map[string][]string)
+	providers := make(map[string][]string)
 	entryPoints := make(map[string]map[string]bool)
 	tcp := make(map[string]bool)
 
@@ -176,6 +183,12 @@ func collectHosts(routers []router, s *settings) ([]discoveredHost, []string) {
 			if !containsString(byHost[h], r.Name) {
 				byHost[h] = append(byHost[h], r.Name)
 			}
+			if svc := stripProvider(r.Service); svc != "" && !containsString(services[h], svc) {
+				services[h] = append(services[h], svc)
+			}
+			if r.Provider != "" && !containsString(providers[h], r.Provider) {
+				providers[h] = append(providers[h], r.Provider)
+			}
 			if entryPoints[h] == nil {
 				entryPoints[h] = make(map[string]bool)
 			}
@@ -192,7 +205,10 @@ func collectHosts(routers []router, s *settings) ([]discoveredHost, []string) {
 			eps = append(eps, ep)
 		}
 		sort.Strings(eps)
-		hosts = append(hosts, discoveredHost{Host: h, Routers: rs, EntryPoints: eps, TCP: tcp[h]})
+		sort.Strings(services[h])
+		sort.Strings(providers[h])
+		hosts = append(hosts, discoveredHost{Host: h, Routers: rs, EntryPoints: eps,
+			Services: services[h], Providers: providers[h], TCP: tcp[h]})
 	}
 	sort.Slice(hosts, func(i, j int) bool { return hosts[i].Host < hosts[j].Host })
 	sort.Strings(skippedRouters)

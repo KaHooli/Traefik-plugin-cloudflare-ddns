@@ -44,9 +44,11 @@ be enabled (see [Setup](#setup)).
    zone of the same account. Restrict this with `cloudflare.zones`.
 4. **Safety:**
    - Hosts matching `exclude` are never touched.
-   - Records are only changed or deleted if they carry this instance's marker comment
-     (`managed-by=cfsync instance=<instanceId>`). An existing record pointing somewhere
-     else is left alone and logged, with a hint when it can be taken over:
+   - Records are only changed or deleted if they carry this instance's comment format:
+     by default: `managed-by=cfsync instance=<instanceId>`, or if set, the format in
+     `cloudflare.comment` (see [Record comments](#record-comments)). An existing record
+     pointing somewhere else is left alone and logged, with a hint when it can be taken
+     over:
      - `adopt: true` takes over existing address records (`A`/`AAAA`), replacing them
        with the tunnel `CNAME` for tunnel hosts, and `CNAME`s that already point at the
        tunnel.
@@ -70,7 +72,7 @@ be enabled (see [Setup](#setup)).
 If public-IP detection fails for one family, that family's records are left as they are
 until detection works again; the other family carries on.
 
-Cloudflare is only called when something changed (the host list, modes, or public IP),
+Cloudflare is only called when something changed (the host list, modes, comments, or public IP),
 when the last attempt failed, when a pending deletion is due, or every `verifyInterval`.
 
 ### Tunnel ingress rules
@@ -185,6 +187,67 @@ ownership marker, so DNS never has a gap and the plugin manages it (and prunes i
 then on. `CNAME`s pointing anywhere else, and excluded hosts, are untouched. Excluded hosts
 still rely on the apex `A` record, so keep whatever updates it running.
 
+### Record comments
+
+Every managed record carries a comment, which is also how the plugin recognises its own
+records. By default it is `managed-by=cfsync instance=<instanceId>`. Set
+`cloudflare.comment` to choose another format, for example to see in the Cloudflare
+dashboard what each record is for:
+
+```yaml
+cloudflare:
+  instanceId: server1
+  comment: "{service} @ {instance}"     # e.g. "blog @ server1"
+```
+
+| Placeholder | Value |
+| --- | --- |
+| `{instance}` | `cloudflare.instanceId` (required in every format) |
+| `{service}` | Traefik service name(s) of the host's routers, without `@provider` |
+| `{router}` | Router name(s), as Traefik's API shows them (e.g. `blog@docker`) |
+| `{provider}` | Provider(s) of the host's routers (`docker`, `file`, ...) |
+| `{host}` | The record's hostname |
+| `{mode}` | `ddns` or `tunnel` |
+
+Several values (a host served by more than one router) are joined with commas, sorted. In
+service, router and provider names, spaces, `=` and control characters are written as `_`;
+a missing value is written as `-`.
+
+The safest formats keep the default marker and add to it, for example
+`managed-by=cfsync instance={instance} {service}`. They can't be mistaken for a comment you
+wrote yourself, can be changed freely, and older versions of the plugin recognise them too.
+For shorter formats like the one above, and try them with `dryRun: true` first:
+With `prune` on, a record that fits the format but whose host Traefik doesn't serve is deleted.
+
+- **Ownership:** a record is owned by this instance when it is an `A`, `AAAA` or `CNAME` record
+  and its comment fits the format, with this instance's ID, the record's own hostname and
+  any service, router and provider. That includes records you made by hand, so pick a
+  format you wouldn't write yourself on other records.
+- **Several instances on one account:** use the same format on all of them, with different
+  `instanceId`s. With mixed formats, a service named like another instance could make its
+  record look like that instance's. `{instance}` must be separated from `{service}`, `{router}` and
+  `{provider}` by a space or `=`, so that instance `home` can't mistake the records of
+  `home-2` for its own. Formats like `{instance}-{service}` are rejected.
+- **Changing the format:** records with the default marker always stay owned and are
+  rewritten. When you change from a format without it to any other, or back to the default,
+  list the old one in `cloudflare.previousComments` until the records have been rewritten.
+  Otherwise they count as someone else's and are neither updated nor pruned:
+
+  ```yaml
+  cloudflare:
+    comment: "{host} ({mode}) by {instance}"
+    previousComments:
+      - "{service} @ {instance}"
+  ```
+
+- **Updates:** a comment that changes, for example because a service was renamed, is
+  rewritten on the next poll. With the default format, text you add after the marker is
+  left alone until the record itself needs an update.
+- **Length:** Cloudflare allows 100 characters on Free zones and 500 on Pro, Business and
+  Enterprise. The plugin uses each zone's own limit, or 100 if Cloudflare doesn't report
+  the plan. A host whose comment would be longer gets the default marker instead, and this
+  is logged.
+
 ## Configuration
 
 | Option | Default | Description |
@@ -211,6 +274,8 @@ still rely on the apex `A` record, so keep whatever updates it running.
 | `cloudflare.zones` | all visible | Allow-list of zone names |
 | `cloudflare.accountId` | — | Account owning the tunnel (needed to manage ingress) |
 | `cloudflare.instanceId` | `traefik` | Ownership marker; use different values for several Traefik hosts on one account |
+| `cloudflare.comment` | `managed-by=cfsync instance={instance}` | Comment format for managed records; must contain `{instance}`. See [Record comments](#record-comments) |
+| `cloudflare.previousComments` | — | Earlier `cloudflare.comment` formats whose records are still this instance's |
 | `ddns.ipv4` | `true` | Publish `A` records |
 | `ddns.ipv6` | `false` | Publish `AAAA` records |
 | `ddns.ipSources` | ipify, AWS, ifconfig.me | Plain-text public-IPv4 URLs, tried in order |

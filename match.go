@@ -44,6 +44,9 @@ type target struct {
 	Host    string
 	Mode    string
 	Routers []string
+	// Services and Providers of the host's routers, for the record comment.
+	Services  []string
+	Providers []string
 	// Service is the tunnel ingress service for tunnel-mode hosts.
 	Service string
 	// DNSOnly publishes a DDNS host without the Cloudflare proxy: it is used
@@ -71,7 +74,7 @@ func resolveTargets(hosts []discoveredHost, s *settings) []target {
 			modes[s.defaultMode] = true
 		}
 
-		t := target{Host: h.Host, Routers: h.Routers}
+		t := target{Host: h.Host, Routers: h.Routers, Services: h.Services, Providers: h.Providers}
 		if len(modes) == 1 {
 			for m := range modes {
 				t.Mode = m

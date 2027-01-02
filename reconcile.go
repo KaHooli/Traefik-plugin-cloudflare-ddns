@@ -10,13 +10,32 @@ import (
 
 const ownerTag = "managed-by=cfsync"
 
-// ownerComment is the comment put on every record this instance manages.
+// ownerComment is the default comment format rendered for instanceID.
 func ownerComment(instanceID string) string {
 	return ownerTag + " instance=" + instanceID
 }
 
-// isOwned reports whether a record was created (or adopted) by this instance.
-func isOwned(r dnsRecord, instanceID string) bool {
+// isOwned reports whether a record was created (or adopted) by this instance:
+// its comment has the default marker, or matches the configured format or a
+// previous one. Only the record types the plugin writes can be owned, so a
+// hand-made TXT or MX record is safe whatever its comment says.
+func isOwned(r dnsRecord, s *settings) bool {
+	if !isAddressType(r.Type) {
+		return false
+	}
+	if hasOwnerMarker(r, s.instanceID) || s.comment.owns(r.Comment, r.Name) {
+		return true
+	}
+	for _, cf := range s.previousComments {
+		if cf.owns(r.Comment, r.Name) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasOwnerMarker reports whether a record carries the default marker.
+func hasOwnerMarker(r dnsRecord, instanceID string) bool {
 	hasTag, hasInstance := false, false
 	for _, f := range strings.Fields(r.Comment) {
 		switch f {
@@ -56,8 +75,12 @@ func (a action) describe() string {
 	case actCreate:
 		return fmt.Sprintf("create %s %s -> %s (proxied=%t)", a.Record.Type, a.Host, a.Record.Content, a.Record.Proxied)
 	case actUpdate:
-		return fmt.Sprintf("update %s %s: %s (proxied=%t) -> %s (proxied=%t)", a.Record.Type, a.Host,
+		out := fmt.Sprintf("update %s %s: %s (proxied=%t) -> %s (proxied=%t)", a.Record.Type, a.Host,
 			a.Old.Content, a.Old.Proxied, a.Record.Content, a.Record.Proxied)
+		if a.Old.Comment != a.Record.Comment {
+			out += fmt.Sprintf(", comment %q -> %q", a.Old.Comment, a.Record.Comment)
+		}
+		return out
 	case actDelete:
 		return fmt.Sprintf("delete %s %s -> %s (%s)", a.Record.Type, a.Host, a.Record.Content, a.Reason)
 	case actPending:
@@ -89,11 +112,12 @@ type planInput struct {
 	IngressLoaded bool
 }
 
-// planResult is the outcome of planning: DNS actions, and the ingress
-// changes when tunnel ingress is managed (nil otherwise).
+// planResult is the outcome of planning: DNS actions, the ingress changes when
+// tunnel ingress is managed (nil otherwise), and notes for the log.
 type planResult struct {
 	Actions []action
 	Ingress *ingressPlan
+	Notes   []string // messages to log that need no action
 }
 
 // plan computes the changes needed to make Cloudflare match the targets.
@@ -102,8 +126,6 @@ func plan(in planInput, s *settings) planResult {
 	if in.IngressLoaded {
 		res.Ingress = newIngressPlan()
 	}
-	comment := ownerComment(s.instanceID)
-
 	// Hosts whose owned records must not be pruned.
 	keep := make(map[string]bool)
 
@@ -125,6 +147,12 @@ func plan(in planInput, s *settings) planResult {
 		}
 		records := in.Records[z.ID]
 
+		comment, fits := recordComment(t, z, s)
+		if !fits {
+			res.Notes = append(res.Notes, fmt.Sprintf("%s: cloudflare.comment gives more than the %d characters zone %s allows; using %q instead",
+				t.Host, z.commentLimit(), z.Name, comment))
+		}
+
 		if t.Mode == modeDDNS {
 			res.Actions = append(res.Actions, planDDNS(t, z, records, in.IP, in.IP6, comment, s)...)
 			continue
@@ -135,7 +163,7 @@ func plan(in planInput, s *settings) planResult {
 		rule := desiredIngressRule(t.Host, t.Service, s)
 		if res.Ingress != nil {
 			existing, found := findHostRule(in.Ingress, t.Host)
-			if found && !rulesEqual(existing, rule) && !s.adopt && !hasOwned(records, desired, s.instanceID) {
+			if found && !rulesEqual(existing, rule) && !s.adopt && !hasOwned(records, desired, s) {
 				res.Actions = append(res.Actions, action{Kind: actSkip, Host: t.Host, Zone: z,
 					Reason: fmt.Sprintf("tunnel ingress rule exists (-> %s); set adopt: true to take it over", existing.Service)})
 				continue
@@ -207,7 +235,7 @@ func planRecord(host string, z zone, records []dnsRecord, desired dnsRecord, s *
 		if !strings.EqualFold(r.Name, host) {
 			continue
 		}
-		owned := isOwned(r, s.instanceID)
+		owned := isOwned(r, s)
 
 		if r.Type == desired.Type {
 			// Address records can be taken over with adopt; a CNAME only if it
@@ -242,7 +270,7 @@ func planRecord(host string, z zone, records []dnsRecord, desired dnsRecord, s *
 
 	keepIdx := 0
 	for i, r := range mine {
-		if recordInSync(r, desired, s.instanceID) {
+		if recordInSync(r, desired, s) {
 			keepIdx = i
 			break
 		}
@@ -255,7 +283,7 @@ func planRecord(host string, z zone, records []dnsRecord, desired dnsRecord, s *
 		}
 		actions = append(actions, action{Kind: actDelete, Host: host, Zone: z, Record: r, Reason: "duplicate"})
 	}
-	if kept := mine[keepIdx]; !recordInSync(kept, desired, s.instanceID) {
+	if kept := mine[keepIdx]; !recordInSync(kept, desired, s) {
 		next := desired
 		next.ID = kept.ID
 		actions = append(actions, action{Kind: actUpdate, Host: host, Zone: z, Record: next, Old: kept})
@@ -317,10 +345,10 @@ func conflicts(desired, other string, s *settings) bool {
 	return false
 }
 
-func hasOwned(records []dnsRecord, desired dnsRecord, instanceID string) bool {
+func hasOwned(records []dnsRecord, desired dnsRecord, s *settings) bool {
 	for _, r := range records {
 		if strings.EqualFold(r.Name, desired.Name) && r.Type == desired.Type &&
-			strings.EqualFold(r.Content, desired.Content) && isOwned(r, instanceID) {
+			strings.EqualFold(r.Content, desired.Content) && isOwned(r, s) {
 			return true
 		}
 	}
@@ -341,12 +369,19 @@ func hasWant(p *ingressPlan, host string) bool {
 	return ok
 }
 
-func recordInSync(r, desired dnsRecord, instanceID string) bool {
-	if !strings.EqualFold(r.Content, desired.Content) || r.Proxied != desired.Proxied || !isOwned(r, instanceID) {
+func recordInSync(r, desired dnsRecord, s *settings) bool {
+	if !strings.EqualFold(r.Content, desired.Content) || r.Proxied != desired.Proxied ||
+		!commentInSync(r, desired, s) {
 		return false
 	}
 	// Cloudflare ignores TTL on proxied records.
 	return desired.Proxied || r.TTL == desired.TTL
+}
+
+// commentInSync reports whether a record's comment can stay as it is. With the
+// default format, text added next to the marker by hand is left alone.
+func commentInSync(r, desired dnsRecord, s *settings) bool {
+	return r.Comment == desired.Comment || (s.comment.isDefault && hasOwnerMarker(r, s.instanceID))
 }
 
 func planPrune(in planInput, keep map[string]bool, s *settings) []action {
@@ -358,7 +393,7 @@ func planPrune(in planInput, keep map[string]bool, s *settings) []action {
 	seen := make(map[string]bool)
 	for _, z := range in.Zones {
 		for _, r := range in.Records[z.ID] {
-			if !isOwned(r, s.instanceID) {
+			if !isOwned(r, s) {
 				continue
 			}
 			host := strings.ToLower(r.Name)

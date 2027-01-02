@@ -6,8 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `cloudflare.comment` sets the format of the comment on managed records, with the
+  placeholders `{instance}` (required), `{service}`, `{router}`, `{provider}`, `{host}`
+  and `{mode}`. Records with comments matching the format belong to this instance.
+- `cloudflare.previousComments` lists earlier formats, so existing owned records can be updated when `cloudflare.comment` changes.
+
 ### Changed
 
+- Only `A`, `AAAA` and `CNAME` records can count as owned. Other types are never deleted,
+  even if someone copied the marker comment onto them.
 - CI and the release workflow now test against Traefik v3.8.0 and Yaegi v0.16.3 (was
   v3.7.13 and v0.16.1). No code changes were needed. The README notes that the
   experimental Yaegi v2 runtime added in Traefik v3.8 is not tested yet.

@@ -43,7 +43,7 @@ func TestAdoptFrom(t *testing.T) {
 		s := mustSettings(t, c)
 		res := plan(planInput{Targets: tunnelTargets("t.example.com"), Zones: []zone{zoneCom}, Now: testNow, Discovered: 1,
 			Records: map[string][]dnsRecord{"z1": {apex}}, MissingSince: map[string]time.Time{}, IngressLoaded: true}, s)
-		if !isOwned(res.Actions[0].Record, "traefik") {
+		if !isOwned(res.Actions[0].Record, s) {
 			t.Errorf("adopted record not marked owned: %q", res.Actions[0].Record.Comment)
 		}
 	})
