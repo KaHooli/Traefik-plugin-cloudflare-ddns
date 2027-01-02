@@ -10,13 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - `cloudflare.comment` sets the format of the comment on managed records, with the
   placeholders `{instance}` (required), `{service}`, `{router}`, `{provider}`, `{host}`
-  and `{mode}`. Records whose comment fits the format are this instance's. The default
-  is the existing marker, so nothing changes unless you set it; records with the default
-  marker stay owned after a change and are rewritten to the new format.
-- `cloudflare.previousComments` lists earlier formats, so records written with them stay
-  owned when `cloudflare.comment` changes again.
-- With a custom format, a record is also updated when only its comment differs, and the
-  log line shows the comment change.
+  and `{mode}`. Records with comments matching the format belong to this instance.
+- `cloudflare.previousComments` lists earlier formats, so existing owned records can be updated when `cloudflare.comment` changes.
 
 ### Changed
 
