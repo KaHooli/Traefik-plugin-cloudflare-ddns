@@ -41,8 +41,8 @@ be enabled (see [Setup](#setup)).
    zone of the same account. Restrict this with `cloudflare.zones`.
 4. **Safety:**
    - Hosts matching `exclude` are never touched.
-   - Records are only changed or deleted if they carry this instance's comment: by default
-     the marker `managed-by=cfsync instance=<instanceId>`, or the format set in
+   - Records are only changed or deleted if they carry this instance's comment format:
+     by default: `managed-by=cfsync instance=<instanceId>`, or if set, the format in
      `cloudflare.comment` (see [Record comments](#record-comments)). An existing record
      pointing somewhere else is left alone and logged, with a hint when it can be taken
      over:
@@ -213,11 +213,10 @@ a missing value is written as `-`.
 The safest formats keep the default marker and add to it, for example
 `managed-by=cfsync instance={instance} {service}`. They can't be mistaken for a comment you
 wrote yourself, can be changed freely, and older versions of the plugin recognise them too.
-For shorter formats like the one above, mind the following, and try them with
-`dryRun: true` first: with `prune` on, a record that fits the format but whose host Traefik
-doesn't serve is deleted.
+For shorter formats like the one above, and try them with `dryRun: true` first:
+With `prune` on, a record that fits the format but whose host Traefik doesn't serve is deleted.
 
-- **Ownership:** a record is this instance's when it is an `A`, `AAAA` or `CNAME` record
+- **Ownership:** a record is owned by this instance when it is an `A`, `AAAA` or `CNAME` record
   and its comment fits the format, with this instance's ID, the record's own hostname and
   any service, router and provider. That includes records you made by hand, so pick a
   format you wouldn't write yourself on other records.
