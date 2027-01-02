@@ -10,8 +10,7 @@ import (
 	"unicode/utf8"
 )
 
-// defaultCommentFormat is the ownership marker used since v0.1.0, so records
-// created before comments were configurable keep their exact comment.
+// default: `managed-by=cfsync instance=<id>`
 const defaultCommentFormat = ownerTag + " instance={instance}"
 
 // Placeholders a comment format may use.
