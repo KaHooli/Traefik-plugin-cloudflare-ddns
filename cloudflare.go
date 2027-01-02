@@ -19,8 +19,7 @@ type zone struct {
 	Plan zonePlan `json:"plan"`
 }
 
-// zonePlan is a zone's Cloudflare plan. Cloudflare marks the field deprecated
-// without a replacement, so nothing may break when it is missing.
+// zonePlan is a zone's Cloudflare plan - this field is deprecated; if it is removed, the limit will fall back to 100 characters
 type zonePlan struct {
 	LegacyID string `json:"legacy_id"` // free, pro, business or enterprise
 }
@@ -31,9 +30,7 @@ const (
 	paidCommentLength = 500
 )
 
-// commentLimit is the longest comment a record in the zone can have. An
-// unknown plan gets the Free limit: a longer comment would be rejected
-// together with the DNS change it is part of.
+// commentLimit is the longest comment a record in the zone can have.
 func (z zone) commentLimit() int {
 	switch strings.ToLower(z.Plan.LegacyID) {
 	case "pro", "business", "enterprise":
