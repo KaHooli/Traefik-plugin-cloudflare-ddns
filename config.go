@@ -92,11 +92,11 @@ type CloudflareConfig struct {
 	InstanceID string `json:"instanceId,omitempty" yaml:"instanceId,omitempty"`
 	// Comment is the format of the comment on every managed record. It must
 	// contain {instance}; see comment.go for the placeholders. Records whose
-	// comment matches the format (or the default marker) are this instance's.
+	// comment matches the format (or the default format) belong to this instance.
 	// Default: "managed-by=cfsync instance={instance}".
 	Comment string `json:"comment,omitempty" yaml:"comment,omitempty"`
-	// PreviousComments lists formats used before Comment was changed. Records
-	// matching one stay this instance's and are rewritten to Comment.
+	// PreviousComments lists formats used before Comment was changed.
+	// Used to identify existing owned records, and rewrite their comments.
 	PreviousComments []string `json:"previousComments,omitempty" yaml:"previousComments,omitempty"`
 	// APIURL overrides the Cloudflare API base URL (for testing).
 	APIURL string `json:"apiUrl,omitempty" yaml:"apiUrl,omitempty"`
